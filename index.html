@@ -1031,6 +1031,14 @@
   .tt-tuan-the{background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px;}
   .tt-tuan-the.tt-tuan-da-an{background:#f1f5f9; border:1px dashed #94a3b8;}
   .tt-tuan-an-nhan{font-weight:700; color:#64748b; font-size:11.5px;}
+  /* Các tuần đã ẩn: gom thành lưới ô nhỏ (5 ô/hàng), mỗi ô chỉ có "Tuần N" + Sửa + Hiện */
+  .tt-luoi-an{display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:6px; margin-bottom:10px;}
+  @media (max-width:520px){ .tt-luoi-an{grid-template-columns:repeat(3, minmax(0,1fr));} }
+  .tt-o-an{background:#f1f5f9; border:1px dashed #94a3b8; border-radius:8px; padding:4px 5px; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0;}
+  .tt-o-an-ten{font-weight:700; color:#d97706; font-size:12px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;}
+  .tt-o-an-nut{display:flex; gap:3px; width:100%;}
+  .tt-o-an-nut button{flex:1; min-width:0; padding:2px 0; font-size:11px; line-height:1.3; border-radius:5px; cursor:pointer; border:1px solid var(--line); background:#fff; color:var(--ink); white-space:nowrap;}
+  .tt-o-an-nut button.sua{background:#4f46e5; border-color:#4f46e5; color:#fff;}
   .tt-tuan-nhan{font-weight:700; color:#d97706; font-size:13px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;}
   .tt-tuan-muc{margin-bottom:6px; font-size:calc(clamp(16px, 4.6vw, 39px) * var(--tt-tuan-scale, 1)); line-height:1.2;}
   .tt-font-dieu-chinh{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px;}
@@ -10420,7 +10428,19 @@ function renderTongKetTuan(){
           ${coQuyen ? `<button class="btn btn-primary btn-sm" data-them-tuan="${soTo}">+ Thêm Tuần ${dsTuanId.length+1}</button>` : ''}
         </div>
         <div class="tt-to-canbo">${canBo.length ? canBo.map(x=> esc(x.chucVu)+': '+esc(x.hoTen)).join(' · ') : 'Chưa có tổ trưởng/tổ phó'}</div>
-        ${dsTuanId.length ? dsTuanId.map((id,i)=> taoTheTuan(soTo, id, duLieuTo[id] || {}, i+1, coQuyen)).join('') : '<p class="section-note">Chưa có tổng kết tuần nào.</p>'}
+        ${dsTuanId.length ? (()=>{
+          // Tuần đã ẩn → gom vào lưới ô nhỏ ở đầu; tuần đang hiện → thẻ đầy đủ như cũ. Số Tuần giữ nguyên thứ tự gốc.
+          const tatCa = dsTuanId.map((id,i)=> ({ id, d: duLieuTo[id] || {}, soTuan: i+1 }));
+          const daAn = tatCa.filter(x=> x.d.an), dangHien = tatCa.filter(x=> !x.d.an);
+          const luoiAn = daAn.length ? `<div class="tt-luoi-an">${daAn.map(x=> `<div class="tt-o-an" title="Tuần ${x.soTuan}${x.d.nguoiNop ? ' — ' + esc(x.d.nguoiNop) : ''} (đã ẩn nội dung)">
+              <span class="tt-o-an-ten">📅 Tuần ${x.soTuan}</span>
+              ${coQuyen ? `<span class="tt-o-an-nut">
+                <button type="button" class="sua" data-sua-tuan data-to="${soTo}" data-id="${x.id}">Sửa</button>
+                <button type="button" data-an-tuan data-to="${soTo}" data-id="${x.id}" data-an-hien="0" title="Hiện lại nội dung">👁 Hiện</button>
+              </span>` : ''}
+            </div>`).join('')}</div>` : '';
+          return luoiAn + dangHien.map(x=> taoTheTuan(soTo, x.id, x.d, x.soTuan, coQuyen)).join('');
+        })() : '<p class="section-note">Chưa có tổng kết tuần nào.</p>'}
       </div>`;
     }catch(loi){
       console.error('Lỗi hiển thị Tổ '+soTo+':', loi);
