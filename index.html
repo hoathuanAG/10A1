@@ -1443,7 +1443,7 @@
   .seat{
     flex:1;
     min-width:0;
-    aspect-ratio:148/100;
+    min-height:clamp(30px,4.2vw,46px); /* trước đây aspect-ratio cố định + overflow:hidden làm cắt mất tên dài */
     border-radius:8px;
     border:1.5px dashed #cbd5e1;
     background:#ffffff;
@@ -1461,9 +1461,11 @@
     transition:all .14s ease;
     position:relative;
     user-select:none;
-    overflow:hidden;
+    overflow:visible;
   }
-  .seat-name{display:block; word-break:break-word; max-width:100%;}
+  /* Tên chỉ xuống dòng GIỮA các từ (không cắt đôi chữ "Nguyễn" thành "Nguy/ễn"); cỡ chữ được
+     canChuSoDo() tự thu nhỏ đồng loạt cho tới khi tên dài nhất cũng vừa khít trong ô. */
+  .seat-name{display:block; width:100%; word-break:normal; overflow-wrap:normal; hyphens:none; white-space:normal;}
   .seat:hover{transform:translateY(-2px); box-shadow:0 4px 10px rgba(15,23,42,0.1); border-color:#94a3b8;}
   .seat.taken{border-style:solid; border-color:#a7f3d0; background:#ecfdf5; color:#065f46; font-weight:700;}
   .seat.mine{border-color:#f59e0b; background:#fffbeb; color:#92400e; box-shadow:0 0 0 2px rgba(245,158,11,0.25) inset;}
@@ -1483,7 +1485,7 @@
     .desk{gap:8px;}
     .desk-badge{width:26px; height:26px; font-size:12px;}
     .nut-xoa-ban{width:24px; height:24px; font-size:12px;}
-    .seat{aspect-ratio:auto; min-height:52px; font-size:13.5px; padding:6px 8px;}
+    .seat{min-height:52px; font-size:13.5px; padding:6px 8px;}
     .seat .lockicon{font-size:14px;}
   }
   .legend .box{width:14px; height:14px; border-radius:4px; display:inline-block;}
@@ -6072,7 +6074,42 @@ function renderSeats(){
     }
     grid.appendChild(lane);
   });
+  canChuSoDo();
 }
+
+/* Tự co giãn cỡ chữ tên trên sơ đồ lớp: bắt đầu từ cỡ mặc định của CSS, giảm dần 0,5px (áp dụng
+   ĐỒNG LOẠT cho mọi ô để nhìn đều nhau) cho tới khi: không còn từ nào tràn ngang khỏi ô, và không tên
+   nào dài quá 3 dòng. Ô tự cao lên theo số dòng (không cắt chữ). Chạy lại khi khung sơ đồ đổi
+   kích thước (xoay điện thoại, thu/phóng cửa sổ, mở/đóng thanh bên). */
+function canChuSoDo(){
+  const grid = $('classroomGrid');
+  if(!grid || !grid.offsetParent) return; // đang ẩn (ở tab khác) — sẽ chạy lại khi hiện ra
+  const dsTen = [...grid.querySelectorAll('.seat-name')];
+  if(!dsTen.length) return;
+  dsTen.forEach(el=> el.style.fontSize = '');
+  let co = parseFloat(getComputedStyle(dsTen[0]).fontSize) || 12;
+  const CO_NHO_NHAT = 7.5;
+  const chuaVua = ()=> dsTen.some(el=>{
+    if(el.scrollWidth > el.clientWidth + 0.5) return true;                 // có từ tràn ngang
+    const dong = parseFloat(getComputedStyle(el).lineHeight) || co * 1.25;
+    return el.scrollHeight > dong * 3 + 1;                                // quá 3 dòng
+  });
+  while(co > CO_NHO_NHAT && chuaVua()){
+    co -= 0.5;
+    dsTen.forEach(el=> el.style.fontSize = co + 'px');
+  }
+}
+(function(){
+  const grid = $('classroomGrid');
+  if(!grid || typeof ResizeObserver === 'undefined') return;
+  let hen = null, rongCu = 0;
+  new ResizeObserver(entries=>{
+    const rong = Math.round(entries[0].contentRect.width);
+    if(rong === rongCu) return; // chỉ quan tâm đổi CHIỀU NGANG (tránh lặp vô hạn khi ô cao lên)
+    rongCu = rong;
+    clearTimeout(hen); hen = setTimeout(canChuSoDo, 80);
+  }).observe(grid);
+})();
 
 /* Kéo-thả: nếu thả vào ô trống -> CHUYỂN chỗ (dời hẳn qua); nếu thả vào ô đã có người -> ĐỔI chỗ cho nhau.
    Sửa bản nháp cục bộ trước để hiện ngay lập tức, sau đó TỰ ĐỘNG lưu lên Firebase sau một
