@@ -12219,7 +12219,25 @@ napBaiTapDanhSach();
    (thay vì 1 dòng/học sinh với 1 ô "Đính kèm" duy nhất như trước — cách cũ chỉ đọc được
    anhId/anhLink cấp ngoài nên chỉ hiện đúng bài nộp kiểu CŨ, còn Bài 2..10 kiểu mới không
    hiện ra được gì). Mỗi dòng có nút khóa/mở riêng cho đúng bài đó của đúng học sinh đó. */
-let btvlDanhSachBaiLoc = ''; // '' = "Tất cả các bài" | ngược lại là baiId (vd. "bai1") đang chọn ở menu tab
+/* Bảng "đã nộp" / "điểm AI đã công bố": lúc mới mở CHƯA hiện danh sách nào (đỡ rối mắt) — chỉ khi
+   bấm vào 1 tab (Tất cả / Bài 1 / Bài 2...) mới hiện bảng của đúng tab đó; bấm lại tab đang chọn thì
+   thu gọn bảng. null = chưa chọn tab nào. */
+function btHienGoiYChonBai(bang, an){
+  if(!bang) return;
+  const vo = bang.closest('.scroll-x') || bang;
+  vo.style.display = an ? 'none' : '';
+  let goiY = document.getElementById(bang.id + 'GoiY');
+  if(!goiY){
+    goiY = document.createElement('p');
+    goiY.id = bang.id + 'GoiY';
+    goiY.className = 'section-note';
+    goiY.style.margin = '8px 0 0';
+    goiY.textContent = '👆 Bấm vào "Tất cả" hoặc một bài ở trên để xem danh sách.';
+    vo.parentNode.insertBefore(goiY, vo);
+  }
+  goiY.style.display = an ? '' : 'none';
+}
+let btvlDanhSachBaiLoc = null; // null = chưa chọn (ẩn bảng) | '' = "Tất cả các bài" | ngược lại là baiId (vd. "bai1") đang chọn ở menu tab
 function renderBtvlAdmin(){
   const card = $('btvlDanhSachCard');
   if(!card) return;
@@ -12239,6 +12257,8 @@ function renderBtvlAdmin(){
   });
 
   renderBtvlDanhSachTabs(dong, dsBai);
+  btHienGoiYChonBai($('btvlDanhSachTable'), btvlDanhSachBaiLoc === null);
+  if(btvlDanhSachBaiLoc === null){ $('btvlDanhSachTable').innerHTML = ''; return; }
   const dongLocTheoTab = btvlDanhSachBaiLoc ? dong.filter(d=> d.baiId === btvlDanhSachBaiLoc) : dong;
 
   let h = `<tr><th>STT</th><th>Họ và tên</th><th>Bài</th><th>Đính kèm</th><th>Xem lại</th><th>Trạng thái</th><th>Khóa/Mở</th><th></th></tr>`;
@@ -12275,7 +12295,7 @@ function renderBtvlDanhSachTabs(dong, dsBai){
   if(!wrap) return;
   // Nếu bài đang lọc không còn tồn tại nữa (vd. đã xóa ở mục Quản lý danh sách bài tập) thì
   // tự về lại "Tất cả" để tránh bảng bị trống oan.
-  if(btvlDanhSachBaiLoc && !dsBai.some(b=> b.id === btvlDanhSachBaiLoc)) btvlDanhSachBaiLoc = '';
+  if(btvlDanhSachBaiLoc && !dsBai.some(b=> b.id === btvlDanhSachBaiLoc)) btvlDanhSachBaiLoc = null;
 
   const demTheoBai = {};
   dong.forEach(d=>{ demTheoBai[d.baiId] = (demTheoBai[d.baiId]||0) + 1; });
@@ -12288,7 +12308,8 @@ function renderBtvlDanhSachTabs(dong, dsBai){
   wrap.innerHTML = nutHtml('', 'Tất cả', dong.length) + dsBai.map(b=> nutHtml(b.id, b.ten, demTheoBai[b.id]||0)).join('');
   wrap.querySelectorAll('button[data-btvl-bai-id]').forEach(btn=>{
     btn.onclick = ()=>{
-      btvlDanhSachBaiLoc = btn.getAttribute('data-btvl-bai-id');
+      const id = btn.getAttribute('data-btvl-bai-id');
+      btvlDanhSachBaiLoc = (btvlDanhSachBaiLoc === id) ? null : id; // bấm lại tab đang mở → thu gọn
       renderBtvlAdmin();
     };
   });
@@ -12794,7 +12815,7 @@ async function napChamAiDaDuyet(){
   if(typeof saasCapNhatKpiVaBreadcrumb === 'function') saasCapNhatKpiVaBreadcrumb(); // cập nhật ngay tỉ lệ hoàn thành bài tập trên thẻ KPI, không cần chuyển tab
 }
 let chamAiDaDuyetDsHienThi = []; // cache TOÀN BỘ danh sách (chưa lọc theo bài) đã tính sẵn tenBaiHienThi, dùng chung cho bảng + form xuất Excel
-let chamAiDaDuyetBaiLoc = '';    // '' = "Tất cả các bài" | ngược lại là baiId (vd. "bai1") đang được chọn ở menu tab bên dưới
+let chamAiDaDuyetBaiLoc = null;  // null = chưa chọn (ẩn bảng) | '' = "Tất cả các bài" | ngược lại là baiId (vd. "bai1") đang được chọn ở menu tab bên dưới
 function renderChamAiDaDuyet(){
   const bang = $('chamAiDaDuyetTable');
   if(!bang) return;
@@ -12811,6 +12832,8 @@ function renderChamAiDaDuyet(){
   chamAiDaDuyetDsHienThi = ds;
   capNhatChamAiXuatBaiSelect(ds);
   renderChamAiDaDuyetTabs(ds);
+  btHienGoiYChonBai(bang, chamAiDaDuyetBaiLoc === null);
+  if(chamAiDaDuyetBaiLoc === null){ bang.innerHTML = ''; return; }
 
   const dsLocTheoTab = chamAiDaDuyetBaiLoc ? ds.filter(x=> x._baiId === chamAiDaDuyetBaiLoc) : ds;
   let h = `<tr><th>STT</th><th>Họ và tên</th><th>Bài</th><th>Điểm</th><th>Nhận xét</th><th>Nguồn</th><th>Ngày duyệt</th></tr>`;
@@ -12837,7 +12860,7 @@ function renderChamAiDaDuyetTabs(ds){
   const dsBai = danhSachBaiTapHienTai();
   // Chỉ giữ lại nếu chamAiDaDuyetBaiLoc đang trỏ tới 1 bài không còn tồn tại nữa (vd. đã xóa ở
   // mục Quản lý danh sách bài tập) thì tự về lại "Tất cả" để tránh bảng bị trống oan.
-  if(chamAiDaDuyetBaiLoc && !dsBai.some(b=> b.id === chamAiDaDuyetBaiLoc)) chamAiDaDuyetBaiLoc = '';
+  if(chamAiDaDuyetBaiLoc && !dsBai.some(b=> b.id === chamAiDaDuyetBaiLoc)) chamAiDaDuyetBaiLoc = null;
 
   const demTheoBai = {};
   ds.forEach(x=>{ demTheoBai[x._baiId] = (demTheoBai[x._baiId]||0) + 1; });
@@ -12851,7 +12874,8 @@ function renderChamAiDaDuyetTabs(ds){
   wrap.innerHTML = nutHtml('', 'Tất cả', tongSo) + dsBai.map(b=> nutHtml(b.id, b.ten, demTheoBai[b.id]||0)).join('');
   wrap.querySelectorAll('button[data-bai-id]').forEach(btn=>{
     btn.onclick = ()=>{
-      chamAiDaDuyetBaiLoc = btn.getAttribute('data-bai-id');
+      const id = btn.getAttribute('data-bai-id');
+      chamAiDaDuyetBaiLoc = (chamAiDaDuyetBaiLoc === id) ? null : id; // bấm lại tab đang mở → thu gọn
       // Đồng bộ với ô "Chỉ xuất 1 bài" trong phần tùy chỉnh Excel — chọn tab nào thì khi xuất
       // Excel cũng tự lọc đúng bài đó, không cần chọn lại thủ công.
       const sel = $('chamAiXuatBai');
