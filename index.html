@@ -3313,6 +3313,7 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <input type="file" id="ndkmAnhInput" accept="image/*" multiple style="display:none;">
           <button class="btn btn-blue btn-sm" id="ndkmAnhChonBtn">📎 Chọn ảnh (tối đa 4)</button>
+          <button class="btn btn-blue btn-sm" id="ndkmAnhChupBtn">📸 Chụp bằng camera</button>
           <button class="btn btn-primary btn-sm" id="ndkmAnhLuuBtn" style="display:none;">💾 Lưu ảnh đã chọn</button>
         </div>
         <div id="ndkmAnhChoXemTruoc" style="margin:8px 0;"></div>
@@ -13715,6 +13716,24 @@ $('ndkmAnhChonBtn') && ($('ndkmAnhChonBtn').onclick = ()=>{
   if(conLai <= 0){ showMsg($('ndkmAnhMsg'), `Học sinh này đã đủ ${NDKM_ANH_TOI_DA} ảnh (kể cả ảnh đang chờ lưu) — xóa bớt ảnh cũ hoặc bỏ bớt ảnh đang chọn nếu muốn thêm ảnh khác.`, 'err'); return; }
   $('ndkmAnhInput').click();
 });
+// Bước 1 — giáo viên chụp trực tiếp bằng camera cho học sinh đang chọn. Ảnh chụp vào hàng chờ
+// ndkmAnhChoXuLy giống hệt ảnh chọn từ máy → bấm "💾 Lưu ảnh đã chọn" mới tải lên Drive (thư mục
+// riêng của mục nhận diện) và lưu vào nhanDienAnhBoSung2026 — KHÔNG đụng tới ảnh thẻ (anhTheId)
+// đang hiện ở thông tin học sinh.
+$('ndkmAnhChupBtn') && ($('ndkmAnhChupBtn').onclick = ()=>{
+  const uid = $('ndkmAnhChonHs').value;
+  if(!uid){ showMsg($('ndkmAnhMsg'), 'Vui lòng chọn học sinh trước.', 'err'); return; }
+  const conLai = ()=> NDKM_ANH_TOI_DA - Object.keys(ndkmAnhState[uid]||{}).length - ndkmAnhChoXuLy.length;
+  if(conLai() <= 0){ showMsg($('ndkmAnhMsg'), `Học sinh này đã đủ ${NDKM_ANH_TOI_DA} ảnh (kể cả ảnh đang chờ lưu) — xóa bớt ảnh cũ hoặc bỏ bớt ảnh đang chọn nếu muốn chụp thêm.`, 'err'); return; }
+  const hoTen = (thanhVienState[uid] && thanhVienState[uid].hoTen) || 'học sinh';
+  ndkmMoCameraChup({
+    tieuDe: `📸 Chụp ảnh khuôn mặt cho "${hoTen}"`,
+    conLai,
+    themAnh: file=>{ if($('ndkmAnhChonHs').value === uid){ ndkmAnhChoXuLy.push(file); renderNdkmAnhChoXemTruoc(); } },
+    elMsg: ()=> $('ndkmAnhMsg'),
+    huong: 'environment' // giáo viên cầm máy chụp học sinh → mặc định camera sau (laptop chỉ có 1 camera thì dùng camera đó)
+  });
+});
 $('ndkmAnhInput') && ($('ndkmAnhInput').onchange = (e)=>{
   const dsFile = Array.from(e.target.files || []);
   e.target.value = '';
@@ -13916,14 +13935,24 @@ $('ndkmTuThemLuuBtn') && ($('ndkmTuThemLuuBtn').onclick = async ()=>{
 /* ---- Chụp ảnh trực tiếp bằng camera (getUserMedia) — mở trong modal chung của trang.
    Mỗi lần bấm "Chụp" là CHỤP VÀ THÊM NGAY vào danh sách chờ lưu (ndkmTuThemChoXuLy), rồi hiện
    2 lựa chọn: chụp tiếp ảnh khác, hoặc bấm Xong để đóng camera và quay lại màn hình Lưu. ---- */
-async function ndkmMoCameraChup(){
+/* cauHinh (tùy chọn) — để dùng chung 1 cửa sổ camera cho 2 luồng:
+     - không truyền: học sinh TỰ thêm ảnh của mình (ảnh vào ndkmTuThemChoXuLy, camera trước).
+     - { tieuDe, conLai(), themAnh(file), elMsg, huong }: giáo viên chụp cho 1 em ở Bước 1. */
+async function ndkmMoCameraChup(cauHinh){
+  const ch = Object.assign({
+    tieuDe: '📸 Chụp ảnh khuôn mặt',
+    conLai: ()=> ndkmTuThemConLai(),
+    themAnh: file=>{ ndkmTuThemChoXuLy.push(file); renderNdkmTuThemChoXemTruoc(); },
+    elMsg: ()=> $('ndkmTuThemMsg'),
+    huong: 'user'
+  }, cauHinh || {});
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
-    showMsg($('ndkmTuThemMsg'), 'Thiết bị/trình duyệt này không hỗ trợ mở camera trực tiếp — hãy dùng "Chọn ảnh có sẵn trên máy" thay thế.', 'err');
+    showMsg(ch.elMsg(), 'Thiết bị/trình duyệt này không hỗ trợ mở camera trực tiếp — hãy dùng "Chọn ảnh có sẵn trên máy" thay thế.', 'err');
     return;
   }
-  let huongCamera = 'user'; // mặc định camera trước (selfie), phù hợp để tự chụp mặt mình
+  let huongCamera = ch.huong;
   openModal(`
-    <h3>📸 Chụp ảnh khuôn mặt</h3>
+    <h3>${esc(ch.tieuDe)}</h3>
     <video id="ndkmCamVideo" autoplay playsinline muted style="width:100%;max-height:360px;object-fit:cover;background:#000;border-radius:10px;display:block;"></video>
     <p class="section-note" id="ndkmCamDem"></p>
     <div class="modal-btns" style="flex-wrap:wrap; gap:8px;">
@@ -13934,7 +13963,7 @@ async function ndkmMoCameraChup(){
     <div id="ndkmCamMsg" class="msg"></div>`, 'gen');
 
   function capNhatDemCam(){
-    const conLai = ndkmTuThemConLai();
+    const conLai = ch.conLai();
     if($('ndkmCamDem')) $('ndkmCamDem').textContent = conLai > 0
       ? `Còn chụp thêm được tối đa ${conLai} ảnh nữa.`
       : `Đã đủ ${NDKM_ANH_TOI_DA} ảnh — bấm "✅ Xong" để quay lại và lưu.`;
@@ -13953,7 +13982,7 @@ async function ndkmMoCameraChup(){
   await moLaiCamera();
 
   if($('ndkmCamChupBtn')) $('ndkmCamChupBtn').onclick = ()=>{
-    const conLai = ndkmTuThemConLai();
+    const conLai = ch.conLai();
     if(conLai <= 0) return;
     const video = $('ndkmCamVideo');
     const canvas = document.createElement('canvas');
@@ -13963,8 +13992,7 @@ async function ndkmMoCameraChup(){
     canvas.toBlob(blob=>{
       if(!blob) { showMsg($('ndkmCamMsg'), 'Chụp ảnh thất bại, thử lại.', 'err'); return; }
       const file = new File([blob], 'chup-' + Date.now() + '.jpg', { type: 'image/jpeg' });
-      ndkmTuThemChoXuLy.push(file);
-      renderNdkmTuThemChoXemTruoc();
+      ch.themAnh(file);
       capNhatDemCam();
       showMsg($('ndkmCamMsg'), `✅ Đã chụp ảnh ${ndkmTuThemChoXuLy.length > 0 ? '' : ''}— bấm "📸 Chụp" để chụp ảnh tiếp theo, hoặc "✅ Xong" nếu đủ rồi.`, 'ok');
     }, 'image/jpeg', 0.9);
